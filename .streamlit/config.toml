@@ -1,0 +1,59 @@
+# =============================================================================
+# Streamlit Configuration for Community Cloud Deployment
+# =============================================================================
+# Optimal settings for the FHIR Migration Dashboard.
+# Place this file at: .streamlit/config.toml
+#
+# Documentation: https://docs.streamlit.io/library/advanced-features/configuration
+
+[server]
+# Enable CORS for embedding
+enableCORS = true
+
+# Enable XSRF protection
+enableXsrfProtection = true
+
+# Maximum upload size (MB)
+maxUploadSize = 5
+
+# Headless mode for cloud deployment
+headless = true
+
+[browser]
+# Don't collect usage statistics
+gatherUsageStats = false
+
+# Server address (auto-configured on cloud)
+# serverAddress = "localhost"
+
+[theme]
+# Professional dark theme
+primaryColor = "#3182ce"
+backgroundColor = "#0e1117"
+secondaryBackgroundColor = "#1a1a2e"
+textColor = "#fafafa"
+font = "sans serif"
+
+[client]
+# Enable caching for better performance
+caching = true
+
+# Show error details (disable in production if needed)
+showErrorDetails = true
+
+# Toolbar mode
+toolbarMode = "minimal"
+
+[runner]
+# Enable magic commands
+magicEnabled = true
+
+# Fast reruns for better UX
+fastReruns = true
+
+[logger]
+# Log level
+level = "info"
+
+# Log format
+messageFormat = "%(asctime)s %(message)s"

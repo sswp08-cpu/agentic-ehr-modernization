@@ -1,0 +1,204 @@
+# =============================================================================
+# FHIR Migration Pipeline - .gitignore
+# =============================================================================
+# Comprehensive ignore patterns for Python, Docker, Streamlit, and IDEs.
+
+# =============================================================================
+# Python
+# =============================================================================
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PyInstaller
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# pyenv
+.python-version
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Ruff
+.ruff_cache/
+
+# =============================================================================
+# Docker
+# =============================================================================
+
+# Docker Compose override (local development)
+docker-compose.override.yml
+
+# =============================================================================
+# Streamlit
+# =============================================================================
+
+# Streamlit secrets
+.streamlit/secrets.toml
+
+# =============================================================================
+# IDEs and Editors
+# =============================================================================
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# PyCharm / JetBrains
+.idea/
+*.iml
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+*~
+
+# Emacs
+*~
+\#*\#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+
+# =============================================================================
+# OS Generated
+# =============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+
+# =============================================================================
+# Project Specific
+# =============================================================================
+
+# Environment files (contain secrets!)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Output directories
+output/
+*.fhir.json
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+!agent/data/.gitkeep
+
+# Logs
+*.log
+logs/
+
+# Demo/test artifacts
+*.csv
+migration_report_*.csv
+
+# Grafana data
+grafana-data/
+
+# Prometheus data
+prometheus-data/
+
+# Redis data
+redis-data/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Jupyter Notebooks (if any)
+.ipynb_checkpoints/
+
+# =============================================================================
+# Security - NEVER commit these!
+# =============================================================================
+
+# API keys
+*_api_key*
+*_secret*
+credentials.json
+service-account*.json
+
+# Certificates
+*.pem
+*.key
+*.crt
+
+# =============================================================================
+# Assets (large files)
+# =============================================================================
+
+# GIFs and videos (use Git LFS or external hosting)
+*.gif
+*.mp4
+*.mov
+!assets/.gitkeep

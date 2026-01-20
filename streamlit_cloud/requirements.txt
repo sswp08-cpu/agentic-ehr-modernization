@@ -1,0 +1,19 @@
+# =============================================================================
+# FHIR Migration Dashboard - Streamlit Community Cloud Requirements
+# =============================================================================
+# Optimized for Streamlit's hosting environment.
+# Uses flexible version constraints for compatibility.
+#
+# Deployment:
+#   1. Push to GitHub
+#   2. Go to share.streamlit.io
+#   3. Connect your repo
+#   4. Set main file: dashboard_standalone.py
+#
+# Last updated: 2026-01-20
+
+streamlit>=1.30.0
+faker>=22.0.0
+pandas>=2.0.0
+graphviz>=0.20.0
+requests>=2.31.0

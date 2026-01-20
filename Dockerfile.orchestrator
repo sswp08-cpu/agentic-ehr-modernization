@@ -1,0 +1,67 @@
+# =============================================================================
+# FHIR Migration Orchestrator - Dockerfile
+# =============================================================================
+# Multi-stage build for the LangGraph orchestrator service.
+#
+# Build:  docker build -f Dockerfile.orchestrator -t fhir-orchestrator .
+# Run:    docker run --env-file .env fhir-orchestrator
+
+# -----------------------------------------------------------------------------
+# Stage 1: Builder
+# -----------------------------------------------------------------------------
+FROM python:3.12-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create virtual environment
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Install Python dependencies
+COPY orchestrator/requirements.txt ./orchestrator/
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r orchestrator/requirements.txt
+
+# -----------------------------------------------------------------------------
+# Stage 2: Runtime
+# -----------------------------------------------------------------------------
+FROM python:3.12-slim AS runtime
+
+# Security: Run as non-root user
+RUN groupadd --gid 1000 appgroup && \
+    useradd --uid 1000 --gid appgroup --shell /bin/bash --create-home appuser
+
+WORKDIR /app
+
+# Copy virtual environment from builder
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copy orchestrator code
+COPY --chown=appuser:appgroup orchestrator/ ./orchestrator/
+
+# Copy MCP server (needed for subprocess calls)
+COPY --chown=appuser:appgroup mcp_server.py .
+COPY --chown=appuser:appgroup config.py .
+COPY --chown=appuser:appgroup logging_config.py .
+COPY --chown=appuser:appgroup database.py .
+
+# Create output directory
+RUN mkdir -p /app/output && chown appuser:appgroup /app/output
+
+# Switch to non-root user
+USER appuser
+
+# Set Python environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONIOENCODING=utf-8 \
+    ORCHESTRATOR_OUTPUT_DIR=/app/output
+
+# Default command - run the orchestrator
+CMD ["python", "-m", "orchestrator.main"]

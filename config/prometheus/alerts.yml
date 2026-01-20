@@ -1,0 +1,85 @@
+# =============================================================================
+# Prometheus Alert Rules
+# =============================================================================
+# Critical alerts for the FHIR Migration Pipeline.
+
+groups:
+  - name: fhir_migration_alerts
+    rules:
+      # MCP Server error rate > 5% for 2 minutes
+      - alert: MCPServerHighErrorRate
+        expr: |
+          (
+            sum(rate(mcp_errors_total[5m])) /
+            sum(rate(mcp_requests_total[5m]))
+          ) * 100 > 5
+        for: 2m
+        labels:
+          severity: critical
+          service: mcp-server
+        annotations:
+          summary: "MCP Server error rate is above 5%"
+          description: "MCP Server has error rate of {{ $value | printf \"%.2f\" }}% over the last 2 minutes."
+
+      # Agent Service 95th percentile latency > 1s
+      - alert: AgentServiceHighLatency
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(map_latency_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 2m
+        labels:
+          severity: warning
+          service: agent-service
+        annotations:
+          summary: "Agent Service latency is above 1 second (p95)"
+          description: "Agent Service 95th percentile latency is {{ $value | printf \"%.2f\" }}s."
+
+      # No completed workflows in the last 10 minutes
+      - alert: NoCompletedWorkflows
+        expr: |
+          increase(workflow_completions_total[10m]) == 0
+        for: 10m
+        labels:
+          severity: warning
+          service: orchestrator
+        annotations:
+          summary: "No workflows completed in the last 10 minutes"
+          description: "The orchestrator has not completed any workflows in the last 10 minutes."
+
+      # Agent cache hit rate below 50%
+      - alert: LowCacheHitRate
+        expr: |
+          (
+            sum(rate(cache_hits_total[5m])) /
+            (sum(rate(cache_hits_total[5m])) + sum(rate(cache_misses_total[5m])))
+          ) * 100 < 50
+        for: 5m
+        labels:
+          severity: info
+          service: agent-service
+        annotations:
+          summary: "Agent cache hit rate is below 50%"
+          description: "Cache hit rate is {{ $value | printf \"%.2f\" }}%. Consider increasing cache size."
+
+      # Database connection errors
+      - alert: DatabaseConnectionErrors
+        expr: |
+          sum(rate(db_queries_total{status="error"}[5m])) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: database
+        annotations:
+          summary: "Database connection errors detected"
+          description: "Database queries are failing. Check PostgreSQL connectivity."
+
+      # Service down
+      - alert: ServiceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been down for more than 1 minute."

@@ -1,0 +1,271 @@
+# =============================================================================
+# FHIR Migration Pipeline - Master Docker Compose
+# =============================================================================
+# Production-grade deployment with all services, monitoring, and observability.
+#
+# Usage:
+#   docker-compose up -d
+#   docker-compose logs -f
+#   docker-compose down
+#
+# Services:
+#   - mcp-server: Legacy EHR data access (Phase 1)
+#   - orchestrator: LangGraph workflow engine (Phase 2)
+#   - agent-service: Terminology mapping (Phase 3)
+#   - redis: Checkpoint store for workflow persistence
+#   - postgres: Audit database
+#   - nginx: Reverse proxy
+#   - prometheus: Metrics collection
+#   - grafana: Dashboards
+#   - loki: Log aggregation
+
+version: '3.8'
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  fhir-network:
+    driver: bridge
+    name: fhir-migration-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres-data:
+  redis-data:
+  grafana-data:
+  prometheus-data:
+  agent-data:
+  output-data:
+
+# =============================================================================
+# Services
+# =============================================================================
+services:
+
+  # ---------------------------------------------------------------------------
+  # Core Services
+  # ---------------------------------------------------------------------------
+
+
+  # MCP Server - Phase 1: Legacy EHR Data Access
+  mcp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: mcp-server
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks:
+      - fhir-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "print('healthy')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      - "prometheus.scrape=true"
+      - "prometheus.port=8000"
+
+  # Agent Service - Phase 3: Terminology Mapping
+  agent-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    container_name: agent-service
+    ports:
+      - "8001:8000"
+    environment:
+      AGENT_API_KEYS: ${AGENT_API_KEYS:-dev-key-123}
+      UMLS_API_KEY: ${UMLS_API_KEY:-}
+      UMLS_API_TIMEOUT: 10
+      CACHE_TTL_SECONDS: 300
+      SQLITE_PATH: /app/data/mappings.db
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - agent-data:/app/data
+    networks:
+      - fhir-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health').raise_for_status()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      - "prometheus.scrape=true"
+      - "prometheus.port=8000"
+
+  # Orchestrator - Phase 2: LangGraph Workflow Engine
+  orchestrator:
+    build:
+      context: .
+      dockerfile: Dockerfile.orchestrator
+    container_name: fhir-orchestrator
+    ports:
+      - "8002:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      ORCHESTRATOR_LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ORCHESTRATOR_OUTPUT_DIR: /app/output
+      ORCHESTRATOR_MCP_SERVER_COMMAND: python
+      ORCHESTRATOR_MCP_SERVER_SCRIPT: mcp_server.py
+      ORCHESTRATOR_MCP_SERVER_CWD: /app
+      ORCHESTRATOR_HUMAN_REVIEW_TIMEOUT_SECONDS: 5
+      ORCHESTRATOR_AGENT_SERVICE_URL: http://agent-service:8000
+      ORCHESTRATOR_AGENT_SERVICE_API_KEY: ${AGENT_API_KEYS:-dev-key-123}
+      # Redis checkpoint store
+      REDIS_URL: redis://redis:6379/0
+      # Audit database
+      AUDIT_DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-fhir_audit}
+    volumes:
+      - output-data:/app/output
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      agent-service:
+        condition: service_healthy
+    networks:
+      - fhir-network
+    restart: unless-stopped
+    labels:
+      - "prometheus.scrape=true"
+      - "prometheus.port=8000"
+
+  # ---------------------------------------------------------------------------
+  # Infrastructure Services
+  # ---------------------------------------------------------------------------
+
+  # Redis - Checkpoint Store
+  redis:
+    image: redis:7-alpine
+    container_name: fhir-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - fhir-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+
+  # PostgreSQL - Audit Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: fhir-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-fhir_audit}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init_db/audit_schema.sql:/docker-entrypoint-initdb.d/01_audit_schema.sql
+    networks:
+      - fhir-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Nginx - Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: fhir-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./config/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - orchestrator
+      - agent-service
+    networks:
+      - fhir-network
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Monitoring Stack
+  # ---------------------------------------------------------------------------
+
+  # Prometheus - Metrics Collection
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: fhir-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./config/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - fhir-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    restart: unless-stopped
+
+  # Grafana - Dashboards
+  grafana:
+    image: grafana/grafana:latest
+    container_name: fhir-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - fhir-network
+    restart: unless-stopped
+
+  # Loki - Log Aggregation
+  loki:
+    image: grafana/loki:latest
+    container_name: fhir-loki
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./config/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    networks:
+      - fhir-network
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: unless-stopped
+
+  # Promtail - Log Shipper
+  promtail:
+    image: grafana/promtail:latest
+    container_name: fhir-promtail
+    volumes:
+      - ./config/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - fhir-network
+    command: -config.file=/etc/promtail/config.yml
+    restart: unless-stopped

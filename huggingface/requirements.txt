@@ -1,0 +1,14 @@
+# =============================================================================
+# FHIR Migration Dashboard - Hugging Face Spaces Requirements
+# =============================================================================
+# Pinned versions for reproducible deployments on Hugging Face Spaces.
+#
+# Last updated: 2026-01-20
+# Python version: 3.10+
+
+streamlit==1.30.0
+faker==22.0.0
+pandas==2.1.4
+graphviz==0.20.1
+requests==2.31.0
+python-dotenv==1.0.0
